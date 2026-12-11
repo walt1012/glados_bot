@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from math import isfinite
 from typing import Any
 
 import cloudscraper
@@ -19,6 +20,15 @@ USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/86.0.4240.75 Safari/537.36"
 )
+POINT_COMPONENTS = {
+    "base": "base",
+    "level": "plan",
+    "streak": "streak",
+    "cable": "cable",
+    "lucky": "lucky",
+    "site": "site",
+    "exitIp": "exitIp",
+}
 
 
 def get_cookie() -> str:
@@ -49,6 +59,24 @@ def read_json(response: Any) -> dict[str, Any]:
     return data
 
 
+def format_point_breakdown(checkin_data: dict[str, Any]) -> str:
+    """Format only the known numeric fields from Railgun's settlement."""
+    for key in ("breakdown", "settlement"):
+        settlement = checkin_data.get(key)
+        if not isinstance(settlement, dict):
+            continue
+
+        components = []
+        for field, label in POINT_COMPONENTS.items():
+            value = settlement.get(field)
+            if type(value) is int or (isinstance(value, float) and isfinite(value)):
+                components.append(f"{label}={value}")
+        if components:
+            return ", ".join(components)
+
+    return "no itemized points returned by Railgun."
+
+
 def check_in() -> None:
     """Perform check-in and print the result."""
     scraper = cloudscraper.create_scraper(disableCloudflareV1=True)
@@ -60,21 +88,23 @@ def check_in() -> None:
         json={"token": TOKEN},
         timeout=TIMEOUT_SECONDS,
     )
+    checkin_data = read_json(checkin_response)
+    message = checkin_data.get("message")
+    if message:
+        print(message)
+    if checkin_data.get("code") == 0:
+        print(f"Point breakdown: {format_point_breakdown(checkin_data)}")
+
     status_response = scraper.get(
         STATUS_URL,
         headers=headers,
         timeout=TIMEOUT_SECONDS,
     )
-
-    checkin_data = read_json(checkin_response)
     status_data = read_json(status_response)
     status_detail = status_data.get("data") or {}
-
-    message = checkin_data.get("message")
-    left_days = status_detail.get("leftDays") if isinstance(status_detail, dict) else None
-
-    if message:
-        print(message)
+    left_days = (
+        status_detail.get("leftDays") if isinstance(status_detail, dict) else None
+    )
     if left_days is not None:
         print(left_days)
 
