@@ -2,12 +2,9 @@ name: GLaDOS Check-in
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   schedule:
-    - cron: "45 23,9 * * *"
+    - cron: "45 23 * * *"
+      timezone: Asia/Shanghai
 
 permissions:
   contents: read
